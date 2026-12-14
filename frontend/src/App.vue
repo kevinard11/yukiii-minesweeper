@@ -123,6 +123,8 @@ onMounted(() => {
       void refreshDashboard(difficulty.value)
       return next
     })
+  } else {
+    void reset()
   }
 })
 onUnmounted(() => clearInterval(ticker))
@@ -138,11 +140,7 @@ onUnmounted(() => clearInterval(ticker))
         {{ theme === 'light' ? 'Terang' : 'Gelap' }}
       </button>
     </header>
-    <section v-if="!isAccount" class="console signin">
-      <p>Login ke KevInside untuk bermain dan menyimpan progres.</p>
-      <a href="https://yukiii-kevinside.com/enjoy/minesweeper">Buka KevInside</a>
-    </section>
-    <section v-else class="console" aria-label="Permainan Minesweeper">
+    <section class="console" aria-label="Permainan Minesweeper">
       <div class="toolbar">
         <div class="stats">
           <div><span>Sisa flag</span><strong>{{ game?.remaining ?? '–' }}</strong></div>

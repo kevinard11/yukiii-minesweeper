@@ -1,8 +1,9 @@
 # Minesweeper
 
 Vue menampilkan papan dan mengirim aksi. Engine Python memvalidasi aksi,
-menghitung waktu dan menentukan hasil. Permainan membutuhkan akun KevInside.
-Pengguna yang punya izin bermain melalui dashboard KevInside.
+menghitung waktu dan menentukan hasil. Permainan tamu tersedia dari Enjoy
+atau URL game langsung dan disimpan sementara di memori. Pengguna yang
+punya izin bermain dengan akun melalui dashboard KevInside.
 Progres dapat dilanjutkan, hasil menang/kalah tersimpan, dan waktu kemenangan
 terbaik per tingkat kesulitan masuk ranking. Memulai papan baru saat bermain
 menandai papan sebelumnya sebagai dihentikan. Waktu tetap dihitung saat
@@ -64,8 +65,7 @@ tetap bisa menyebabkan kalah. Timer mulai pada pembukaan petak pertama.
 4. Baca `backend/app/main.py` untuk model Pydantic, rute API, dan snapshot
    yang menyembunyikan ranjau. Baca `backend/app/store.py` untuk transaksi
    PostgreSQL, filter kepemilikan, dan query ranking.
-5. Coba permainan dari KevInside setelah login. URL game langsung menampilkan
-   tautan ke KevInside. Cek kesiapan FastAPI dan PostgreSQL dengan
-   `curl -fsS http://127.0.0.1:8000/api/health`.
+5. Coba permainan tamu dari halaman Enjoy atau URL game langsung. Cek kesiapan
+   FastAPI dan PostgreSQL dengan `curl -fsS http://127.0.0.1:8000/api/health`.
 
 Tampilan awal terang. Tombol tema di header berganti antara Terang dan Gelap, dan browser menyimpan pilihan selama penyimpanan lokal tersedia.

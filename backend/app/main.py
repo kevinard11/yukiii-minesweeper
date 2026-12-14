@@ -1,11 +1,13 @@
 """Adaptor HTTP. Klien hanya menerima petak yang boleh dilihat."""
 
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from hmac import compare_digest
 import os
 from pathlib import Path
+from threading import Lock
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -15,7 +17,6 @@ from psycopg.conninfo import make_conninfo
 from pydantic import BaseModel, Field
 
 from .engine import DIFFICULTIES, Game
-
 from .store import GameStore
 
 dsn = os.environ.get("MINESWEEPER_DATABASE_URL")
@@ -31,6 +32,11 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Minesweeper API", lifespan=lifespan)
+
+# Permainan tamu memakai memori yang dibatasi, terpisah dari permainan akun.
+games: OrderedDict[UUID, Game] = OrderedDict()
+lock = Lock()
+MAX_GAMES = 128
 
 
 @app.exception_handler(DatabaseError)
@@ -87,6 +93,34 @@ def snapshot(game_id: UUID, game: Game, difficulty=None) -> dict:
         "remaining": 0 if game.status == "won" else game.size.mines - len(game.flags),
         "status": game.status, "elapsed": game.elapsed(), "cells": cells,
     }
+
+
+@app.post("/api/games", status_code=201)
+def create_game(request: NewGame):
+    game_id = uuid4()
+    game = Game(DIFFICULTIES[request.difficulty])
+    with lock:
+        if len(games) >= MAX_GAMES:
+            games.popitem(last=False)
+        games[game_id] = game
+        return snapshot(game_id, game)
+
+
+@app.post("/api/games/{game_id}/moves")
+def play_move(game_id: UUID, request: Move):
+    with lock:
+        game = games.get(game_id)
+        if game is None:
+            raise HTTPException(404, "Permainan tidak tersedia. Mulai permainan baru.")
+        position = (request.row, request.column)
+        if not game.contains(position):
+            raise HTTPException(422, "Koordinat berada di luar papan")
+        games.move_to_end(game_id)
+        if request.action == "flag":
+            game.toggle_flag(position)
+        else:
+            game.reveal(position)
+        return snapshot(game_id, game)
 
 
 @app.get("/api/health")
