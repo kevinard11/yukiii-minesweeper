@@ -69,6 +69,3 @@ select, .toolbar button, .controls button { padding: .48rem .65rem; }
 .results li { margin-block: .35rem; }
 
 .theme-toggle { margin-left: auto; padding: .5rem .7rem; font-size: .9rem; }
-.signin { display: grid; justify-items: start; gap: .7rem; }
-.signin p { margin: 0; }
-.signin a { border-radius: .45rem; padding: .55rem .8rem; background: var(--accent); color: var(--accent-text); font-weight: 700; text-decoration: none; }

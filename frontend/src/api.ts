@@ -23,7 +23,7 @@ export type Dashboard = {
 
 const embedded = location.pathname.startsWith('/apps/minesweeper/')
 export const isAccount = embedded && new URLSearchParams(location.search).get('account') === '1'
-const prefix = '/api/minesweeper/account'
+const prefix = embedded ? `/api/minesweeper/${isAccount ? 'account' : 'casual'}` : '/api'
 
 async function request<T>(path: string, body?: object): Promise<T> {
   const options: RequestInit = { cache: 'no-store' }
