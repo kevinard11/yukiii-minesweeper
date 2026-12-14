@@ -1,0 +1,44 @@
+name: yukiii-minesweeper
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: minesweeper
+      POSTGRES_USER: minesweeper
+      POSTGRES_PASSWORD: ${MINESWEEPER_DB_PASSWORD:-minesweeper-local-only}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "minesweeper", "-d", "minesweeper"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - games:/var/lib/postgresql
+  app:
+    build: .
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: minesweeper
+      PGUSER: minesweeper
+      PGPASSWORD: ${MINESWEEPER_DB_PASSWORD:-minesweeper-local-only}
+      MINESWEEPER_PROXY_KEY: ${MINESWEEPER_PROXY_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${MINESWEEPER_BIND_IP:-127.0.0.1}:${MINESWEEPER_PORT:-5175}:8000"
+    networks:
+      default:
+      edge:
+        aliases: ["${MINESWEEPER_EDGE_ALIAS:-minesweeper}"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+networks:
+  edge:
+    external: true
+    name: yukiii-edge
+volumes:
+  games:

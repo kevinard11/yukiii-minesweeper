@@ -7,6 +7,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".dev"
@@ -70,7 +71,7 @@ def run() -> int:
             connection = None
             processes = []
             try:
-                setup = subprocess.Popen(["make", "setup"], cwd=ROOT, start_new_session=True)
+                setup = subprocess.Popen(["make", "setup", "build"], cwd=ROOT, start_new_session=True)
                 processes.append(setup)
                 while not stopping:
                     try:
@@ -106,5 +107,34 @@ def run() -> int:
                     connection.close()
 
 
+def launch() -> int:
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    with (STATE / "lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Development sudah berjalan. Lihat make dev-logs.")
+            return 0
+        ENDPOINT.unlink(missing_ok=True)
+
+    log_path = STATE / "dev.log"
+    with log_path.open("ab") as log:
+        supervisor = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve())], cwd=ROOT,
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    for _ in range(50):
+        if supervisor.poll() is not None:
+            break
+        if ENDPOINT.exists():
+            print("Development dimulai di background. Lihat make dev-logs.")
+            return 0
+        time.sleep(0.1)
+    print(f"Development gagal dimulai. Periksa {log_path}.", file=sys.stderr)
+    return 1
+
+
 if __name__ == "__main__":
-    sys.exit(stop() if sys.argv[1:] == ["stop"] else run())
+    commands = {"stop": stop, "launch": launch}
+    sys.exit(commands[sys.argv[1]]() if len(sys.argv) > 1 else run())

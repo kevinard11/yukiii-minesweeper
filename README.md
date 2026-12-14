@@ -1,56 +1,71 @@
 # Minesweeper
 
-Game lokal dengan Vue 3 + TypeScript dan FastAPI. Aturan permainan dan timer
-ada di Python. Browser mengirim koordinat aksi dan menggambar papan yang
-dikembalikan API. Sesi disimpan di memori dan hilang saat backend direstart.
+Vue menampilkan papan dan mengirim aksi. Engine Python memvalidasi aksi,
+menghitung waktu dan menentukan hasil. Permainan membutuhkan akun KevInside.
+Pengguna yang punya izin bermain melalui dashboard KevInside.
+Progres dapat dilanjutkan, hasil menang/kalah tersimpan, dan waktu kemenangan
+terbaik per tingkat kesulitan masuk ranking. Memulai papan baru saat bermain
+menandai papan sebelumnya sebagai dihentikan. Waktu tetap dihitung saat
+permainan aktif ditinggal atau dilanjutkan.
 
 ## Menjalankan
 
-Perlu Python 3.9+ dan Node 22.12+ (atau Node LTS yang lebih baru).
+Butuh Docker, Python 3.9+ dan Node 22.12+ untuk DEV.
 
-```sh
-make dev     # memasang dependensi bila perlu, lalu menjalankan FastAPI dan Vite
-```
+| Perintah | Fungsi |
+| --- | --- |
+| `make dev` | Nyalakan PostgreSQL DEV, pasang dependensi bila perlu, build UI embed, lalu jalankan FastAPI dan Vite di background. |
+| `make dev-logs` | Ikuti log setup, FastAPI, dan Vite. |
+| `make dev-stop` | Hentikan FastAPI, Vite, dan PostgreSQL DEV. |
+| `make up` | Build dan jalankan aplikasi serta PostgreSQL di Docker. |
+| `make logs` | Ikuti log Docker Compose. |
+| `make down` | Hentikan stack Docker. |
 
-Buka alamat Vite yang tercetak di terminal (biasanya http://localhost:5173).
-Tekan Ctrl+C atau jalankan `make dev-stop` dari terminal kedua di folder repo
-untuk menghentikan sesi development. Target `make setup`, `make backend`, dan
-`make frontend` juga bisa dijalankan terpisah.
-Backend menyediakan Swagger di http://127.0.0.1:8000/docs. Vite meneruskan
-request /api ke FastAPI agar browser memakai origin frontend yang sama.
+Vite DEV biasanya di http://127.0.0.1:5175, FastAPI di
+http://127.0.0.1:8000, dan Swagger di /docs pada FastAPI.
+Docker menyajikan build Vue dan API pada http://127.0.0.1:5175.
+Jalankan DEV dan Docker bergantian jika port lokal diperlukan.
+Perubahan Vue di Vite terlihat lewat HMR. Untuk menyegarkan build yang dipakai
+iframe, jalankan `make build`. Restart DEV jika build belum ada saat API mulai.
+Shutdown mempertahankan volume PostgreSQL. DEV dan Docker memiliki volume
+berbeda dan tidak memakai database KevInside.
+
+Untuk integrasi akun, salin .env.example ke .env dan isi MINESWEEPER_PROXY_KEY
+dengan nilai acak minimal 32 karakter. Misalnya buat nilai secara lokal dengan
+`openssl rand -hex 32`. Pasang nilai yang sama pada backend KevInside di
+environment bersangkutan. Gunakan key dan password database berbeda per
+environment. Untuk instalasi selain lab lokal, ganti password bawaan dan batasi
+akses layanan ke jaringan privat. Jangan commit file .env. Pengguna login di
+KevInside. KevInside memvalidasi sesi, origin, CSRF, dan izin read Minesweeper
+sebelum mengirim identitas lewat koneksi server ke server.
+Database game menyimpan ID serta username untuk ranking dan sama sekali
+tidak menerima cookie maupun secret JWT KevInside.
 
 ## Cara bermain
 
-Pilih kesulitan, lalu buka petak pertama. Petak itu aman dan timer mulai.
-Klik kanan atau tekan F saat petak fokus untuk memberi flag. Di layar sentuh
-gunakan ikon bendera untuk menandai petak dan ikon bom untuk membuka petak.
-Dalam kedua mode, klik lagi angka yang sudah terbuka ketika jumlah flag di
-sekelilingnya cocok. Semua tetangga lain akan dibuka. Jika
-jumlah flag cocok tetapi posisinya keliru, membuka ranjau tetap membuat kalah.
-Timer berhenti saat menang atau kalah. Anda menang setelah semua petak aman terbuka.
+Klik petak untuk membuka dan klik kanan atau tekan F untuk flag. Pada layar
+sentuh gunakan ikon bom dan bendera. Di kedua mode, klik angka terbuka saat
+jumlah flag di sekitarnya cocok untuk membuka tetangga. Flag salah posisi
+tetap bisa menyebabkan kalah. Timer mulai pada pembukaan petak pertama.
 
 ## Belajar Python lewat perintah
 
-1. Jalankan `make test`. Tes aturan permainan memakai random seed dan jam yang
-   dapat dikendalikan, sehingga tidak bergantung pada keberuntungan atau tidur.
-2. Buka `backend/app/engine.py`. `BoardSize` adalah dataclass untuk konfigurasi.
-   `Game.reveal` mengatur klik biasa dan klik ulang angka. `neighbors`
-   menggunakan `yield` untuk memberikan koordinat tetangga yang masih di papan.
-3. Jalankan `cd backend && python3 -i -c 'from app.engine import Game, DIFFICULTIES; game = Game(DIFFICULTIES["beginner"]); game.reveal((4, 4))'`.
-   Di prompt Python, coba `game.adjacent_mines((4, 4))`, `len(game.revealed)`,
-   dan `game.elapsed()`. Keluar dengan `exit()`. Koordinat dimulai dari 0.
-4. Baca `_flood_fill`. `deque` adalah antrean. Set menandai petak yang sudah
-   dibuka. Tetangga dimasukkan ke antrean hanya dari petak kosong.
-5. Buka `backend/app/main.py`. Model Pydantic memvalidasi JSON. FastAPI
-   memanggil engine dan `snapshot` menyusun jawaban tanpa mengirim posisi ranjau
-   yang tersembunyi. Coba API dari Swagger atau terminal:
+1. Jalankan `make test` untuk menguji aturan tanpa menjalankan server.
+2. Baca `backend/app/engine.py`. `Game.reveal` menangani klik dan klik ulang angka.
+   `_flood_fill` memakai deque dan set untuk membuka area kosong.
+3. Coba engine di terminal:
 
-```sh
-curl -sS http://127.0.0.1:8000/api/games \
-  -H 'Content-Type: application/json' -d '{"difficulty":"beginner"}'
-# Ganti ID_GAME dengan id dari respons pertama.
-curl -sS http://127.0.0.1:8000/api/games/ID_GAME/moves \
-  -H 'Content-Type: application/json' -d '{"action":"reveal","row":4,"column":4}'
-```
+   ```sh
+   cd backend
+   python3 -i -c 'from app.engine import Game, DIFFICULTIES; game = Game(DIFFICULTIES["beginner"]); game.reveal((4, 4))'
+   ```
 
-`make build` memeriksa TypeScript dan menghasilkan frontend/dist.
+   Jalankan `len(game.revealed)`, `game.elapsed()`, atau `list(game.neighbors((4, 4)))`.
+4. Baca `backend/app/main.py` untuk model Pydantic, rute API, dan snapshot
+   yang menyembunyikan ranjau. Baca `backend/app/store.py` untuk transaksi
+   PostgreSQL, filter kepemilikan, dan query ranking.
+5. Coba permainan dari KevInside setelah login. URL game langsung menampilkan
+   tautan ke KevInside. Cek kesiapan FastAPI dan PostgreSQL dengan
+   `curl -fsS http://127.0.0.1:8000/api/health`.
+
+Tampilan awal terang. Tombol tema di header berganti antara Terang dan Gelap, dan browser menyimpan pilihan selama penyimpanan lokal tersedia.

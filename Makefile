@@ -1,15 +1,34 @@
 PYTHON ?= python3
 VENV := $(CURDIR)/.venv
-.PHONY: dev dev-stop setup backend frontend test build
+.PHONY: dev dev-stop dev-logs setup backend frontend test build up down logs
 
 BACKEND := "$(VENV)/bin/python" -m uvicorn app.main:app --reload --port 8000
 FRONTEND := node node_modules/vite/bin/vite.js
 
+DEV_DB := docker compose -p minesweeper-dev -f compose.yml -f compose.dev.yml
+
 dev:
-	+$(PYTHON) scripts/dev.py
+	$(DEV_DB) up -d --wait postgres
+	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
+	PGHOST=127.0.0.1 PGPORT=5545 PGDATABASE=minesweeper PGUSER=minesweeper \
+	PGPASSWORD="$${MINESWEEPER_DB_PASSWORD:-minesweeper-local-only}" $(PYTHON) scripts/dev.py launch
 
 dev-stop:
 	$(PYTHON) scripts/dev.py stop
+	$(DEV_DB) down
+
+dev-logs:
+	tail -f .dev/dev.log
+
+up:
+	@docker network inspect yukiii-edge >/dev/null 2>&1 || docker network create yukiii-edge
+	docker compose up --build -d --wait
+
+down:
+	docker compose down
+
+logs:
+	docker compose logs -f
 
 setup: .venv/.setup frontend/node_modules/.setup
 
