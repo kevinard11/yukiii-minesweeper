@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { createGame, move, type Action, type Cell, type Difficulty, type Game } from './api'
+import { createGame, currentGame, dashboard, isAccount, move, type Action, type Cell, type Dashboard, type Difficulty, type Game } from './api'
 
 const difficulty = ref<Difficulty>('beginner')
 const game = ref<Game>()
 const pending = ref(false)
 const error = ref('')
+const summary = ref<Dashboard>()
+const summaryError = ref('')
 const mode = ref<Action>('reveal')
+const theme = ref<'light' | 'dark'>('light')
+
+function setTheme(next: 'light' | 'dark') {
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  try { localStorage.setItem('minesweeper-theme', next) } catch { /* penyimpanan opsional */ }
+}
+
 const now = ref(performance.now())
 const receivedAt = ref(now.value)
 let ticker: ReturnType<typeof setInterval>
@@ -50,11 +60,23 @@ async function sync(request: () => Promise<Game>) {
   }
 }
 
+async function refreshDashboard(level: Difficulty) {
+  try {
+    summary.value = await dashboard(level)
+    summaryError.value = ''
+  } catch {
+    summaryError.value = 'Riwayat dan ranking tidak bisa dimuat.'
+  }
+}
+
 async function reset(level = difficulty.value) {
+  if (isAccount && game.value?.status === 'playing' &&
+      !window.confirm('Hentikan permainan ini dan mulai papan baru?')) return
   await sync(async () => {
     const next = await createGame(level)
     difficulty.value = level
     mode.value = 'reveal'
+    if (isAccount) void refreshDashboard(level)
     return next
   })
 }
@@ -63,7 +85,13 @@ function act(index: number, action?: Action) {
   const current = game.value
   if (!current || finished.value) return
   const selected = action ?? (current.cells[index].state === 'revealed' ? 'reveal' : mode.value)
-  return sync(() => move(current, index, selected))
+  return sync(async () => {
+    const next = await move(current, index, selected)
+    if (isAccount && (next.status === 'won' || next.status === 'lost')) {
+      void refreshDashboard(difficulty.value)
+    }
+    return next
+  })
 }
 
 function glyph(cell: Cell) {
@@ -83,16 +111,38 @@ function label(cell: Cell, index: number, columns: number) {
 }
 
 onMounted(() => {
+  try {
+    if (localStorage.getItem('minesweeper-theme') === 'dark') setTheme('dark')
+  } catch { /* pakai tema terang */ }
   ticker = setInterval(() => { now.value = performance.now() }, 200)
-  void reset()
+  if (isAccount) {
+    void sync(async () => {
+      const current = await currentGame()
+      const next = current ?? await createGame(difficulty.value)
+      difficulty.value = next.difficulty ?? difficulty.value
+      void refreshDashboard(difficulty.value)
+      return next
+    })
+  }
 })
 onUnmounted(() => clearInterval(ticker))
 </script>
 
 <template>
   <main>
-    <header><span class="mark" aria-hidden="true">✷</span><h1>Minesweeper</h1></header>
-    <section class="console" aria-label="Permainan Minesweeper">
+    <header>
+      <span class="mark" aria-hidden="true">✷</span><h1>Minesweeper</h1>
+      <button type="button" class="theme-toggle" :aria-pressed="theme === 'dark'"
+        aria-label="Tema gelap" @click="setTheme(theme === 'light' ? 'dark' : 'light')">
+        <span aria-hidden="true">{{ theme === 'light' ? '☀' : '☾' }}</span>
+        {{ theme === 'light' ? 'Terang' : 'Gelap' }}
+      </button>
+    </header>
+    <section v-if="!isAccount" class="console signin">
+      <p>Login ke KevInside untuk bermain dan menyimpan progres.</p>
+      <a href="https://yukiii-kevinside.com/enjoy/minesweeper">Buka KevInside</a>
+    </section>
+    <section v-else class="console" aria-label="Permainan Minesweeper">
       <div class="toolbar">
         <div class="stats">
           <div><span>Sisa flag</span><strong>{{ game?.remaining ?? '–' }}</strong></div>
@@ -136,6 +186,29 @@ onUnmounted(() => clearInterval(ticker))
         </div>
       </div>
       <p class="hint">Klik kanan atau tekan F pada petak untuk flag. Klik angka lagi saat jumlah flag di sekitarnya cocok, dalam kedua mode.</p>
+    </section>
+    <section v-if="isAccount" class="results" aria-label="Hasil permainan akun">
+      <h2>Statistik dan riwayat</h2>
+      <p v-if="summaryError" role="alert">{{ summaryError }}</p>
+      <template v-if="summary">
+        <p>{{ summary.statistics.total }} permainan · {{ summary.statistics.wins }} menang ·
+          {{ summary.statistics.losses }} kalah · {{ summary.statistics.abandoned }} dihentikan</p>
+        <ul v-if="summary.history.length">
+          <li v-for="(entry, index) in summary.history" :key="index">
+            {{ levels.find(level => level.key === entry.difficulty)?.label }} ·
+            {{ { won: 'Menang', lost: 'Kalah', abandoned: 'Dihentikan' }[entry.status] }} ·
+            {{ entry.elapsed }} detik
+          </li>
+        </ul>
+        <p v-else>Belum ada riwayat.</p>
+        <h2>Ranking · {{ levels.find(level => level.key === difficulty)?.label }}</h2>
+        <ol v-if="summary.ranking.length">
+          <li v-for="(entry, index) in summary.ranking" :key="index">
+            {{ entry.username }} · {{ entry.elapsed }} detik
+          </li>
+        </ol>
+        <p v-else>Belum ada kemenangan untuk kesulitan ini.</p>
+      </template>
     </section>
   </main>
 </template>

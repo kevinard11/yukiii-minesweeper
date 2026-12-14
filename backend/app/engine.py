@@ -89,7 +89,27 @@ class Game:
         if self._started is None:
             return 0
         end = self._finished if self._finished is not None else self._clock()
-        return int(end - self._started)
+        return max(0, int(end - self._started))
+
+    def dump(self) -> dict:
+        """Representasi internal untuk penyimpanan, termasuk ranjau tersembunyi."""
+        return {
+            "status": self.status, "started": self._started, "finished": self._finished,
+            "mines": sorted(self.mines), "revealed": sorted(self.revealed),
+            "flags": sorted(self.flags), "exploded": self.exploded,
+        }
+
+    @classmethod
+    def load(cls, size, state, clock=monotonic):
+        game = cls(size, clock=clock)
+        game.status = state["status"]
+        game._started = state["started"]
+        game._finished = state["finished"]
+        game.mines = {tuple(p) for p in state["mines"]}
+        game.revealed = {tuple(p) for p in state["revealed"]}
+        game.flags = {tuple(p) for p in state["flags"]}
+        game.exploded = tuple(state["exploded"]) if state["exploded"] is not None else None
+        return game
 
     def _start(self, first: Position) -> None:
         safe = {first, *self.neighbors(first)}
