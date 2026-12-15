@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { createGame, currentGame, dashboard, isAccount, move, type Action, type Cell, type Dashboard, type Difficulty, type Game } from './api'
+import { createGame, currentGame, dashboard, isAccount, isGameReady, move, ServiceUnavailableError, type Action, type Cell, type Dashboard, type Difficulty, type Game } from './api'
 
 const difficulty = ref<Difficulty>('beginner')
 const game = ref<Game>()
 const pending = ref(false)
 const error = ref('')
+const unavailable = ref(false)
+const retrying = ref(false)
+const offlineDialog = ref<HTMLDialogElement | null>(null)
+const outage = ref<ServiceUnavailableError>()
 const summary = ref<Dashboard>()
 const summaryError = ref('')
 const mode = ref<Action>('reveal')
@@ -51,10 +55,14 @@ async function sync(request: () => Promise<Game>) {
   error.value = ''
   try {
     game.value = await request()
+    unavailable.value = false
+    outage.value = undefined
     receivedAt.value = performance.now()
     now.value = receivedAt.value
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'Koneksi gagal.'
+    outage.value = cause instanceof ServiceUnavailableError ? cause : undefined
+    unavailable.value = !!outage.value
+    if (!unavailable.value) error.value = cause instanceof Error ? cause.message : 'Koneksi gagal.'
   } finally {
     pending.value = false
   }
@@ -110,13 +118,9 @@ function label(cell: Cell, index: number, columns: number) {
   return `Baris ${Math.floor(index / columns) + 1}, kolom ${index % columns + 1}: ${value}`
 }
 
-onMounted(() => {
-  try {
-    if (localStorage.getItem('minesweeper-theme') === 'dark') setTheme('dark')
-  } catch { /* pakai tema terang */ }
-  ticker = setInterval(() => { now.value = performance.now() }, 200)
+async function loadGame() {
   if (isAccount) {
-    void sync(async () => {
+    await sync(async () => {
       const current = await currentGame()
       const next = current ?? await createGame(difficulty.value)
       difficulty.value = next.difficulty ?? difficulty.value
@@ -124,8 +128,27 @@ onMounted(() => {
       return next
     })
   } else {
-    void reset()
+    await reset()
   }
+}
+
+async function retryGame() {
+  if (retrying.value) return
+  retrying.value = true
+  try {
+    if (await isGameReady()) await loadGame()
+    if (unavailable.value) offlineDialog.value?.showModal()
+  } finally {
+    retrying.value = false
+  }
+}
+
+onMounted(() => {
+  try {
+    if (localStorage.getItem('minesweeper-theme') === 'dark') setTheme('dark')
+  } catch { /* pakai tema terang */ }
+  ticker = setInterval(() => { now.value = performance.now() }, 200)
+  void loadGame()
 })
 onUnmounted(() => clearInterval(ticker))
 </script>
@@ -140,7 +163,22 @@ onUnmounted(() => clearInterval(ticker))
         {{ theme === 'light' ? 'Terang' : 'Gelap' }}
       </button>
     </header>
-    <section class="console" aria-label="Permainan Minesweeper">
+    <section v-if="unavailable" class="console offline-game" aria-labelledby="offline-game-title">
+      <span class="mark" aria-hidden="true">⚑</span>
+      <h2 id="offline-game-title" role="alert">{{ outage?.accountConfig ? 'Koneksi akun Minesweeper perlu diperiksa' : 'Minesweeper sedang tidak tersedia' }}</h2>
+      <p v-if="outage?.accountConfig">{{ outage.message }}</p>
+      <p v-else-if="isAccount">Progres yang sudah tersimpan bisa dilanjutkan saat layanan kembali.</p>
+      <p v-else>Papan tamu tersimpan sementara. Memuat ulang akan membuka papan baru.</p>
+      <button type="button" class="new-game" :disabled="retrying" @click="retryGame">
+        {{ retrying ? 'Memeriksa layanan…' : 'Coba lagi' }}
+      </button>
+      <dialog ref="offlineDialog" aria-labelledby="offline-dialog-title">
+        <h2 id="offline-dialog-title">{{ outage?.accountConfig ? 'Koneksi akun perlu diperiksa' : 'Minesweeper belum siap' }}</h2>
+        <p>{{ outage?.message ?? 'Layanan masih belum bisa dihubungi. Coba lagi beberapa saat lagi.' }}</p>
+        <button type="button" autofocus @click="offlineDialog?.close()">Tutup</button>
+      </dialog>
+    </section>
+    <section v-else class="console" aria-label="Permainan Minesweeper">
       <div class="toolbar">
         <div class="stats">
           <div><span>Sisa flag</span><strong>{{ game?.remaining ?? '–' }}</strong></div>
@@ -185,7 +223,7 @@ onUnmounted(() => clearInterval(ticker))
       </div>
       <p class="hint">Klik kanan atau tekan F pada petak untuk flag. Klik angka lagi saat jumlah flag di sekitarnya cocok, dalam kedua mode.</p>
     </section>
-    <section v-if="isAccount" class="results" aria-label="Hasil permainan akun">
+    <section v-if="isAccount && !unavailable" class="results" aria-label="Hasil permainan akun">
       <h2>Statistik dan riwayat</h2>
       <p v-if="summaryError" role="alert">{{ summaryError }}</p>
       <template v-if="summary">

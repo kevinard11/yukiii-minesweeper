@@ -69,3 +69,11 @@ select, .toolbar button, .controls button { padding: .48rem .65rem; }
 .results li { margin-block: .35rem; }
 
 .theme-toggle { margin-left: auto; padding: .5rem .7rem; font-size: .9rem; }
+
+.offline-game { max-width: 34rem; margin-inline: auto; padding: clamp(1.2rem, 5vw, 2.3rem); }
+.offline-game h2 { margin: 1rem 0 .55rem; font-size: clamp(1.2rem, 4vw, 1.8rem); }
+.offline-game p { margin: 0 0 1.2rem; color: var(--muted); line-height: 1.6; }
+.offline-game button { padding: .6rem 1rem; }
+.offline-game dialog { width: min(26rem, calc(100% - 2rem)); padding: 1.4rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: .9rem; }
+.offline-game dialog h2 { margin-top: 0; }
+.offline-game dialog::backdrop { background: #111a2b88; }
