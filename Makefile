@@ -1,5 +1,6 @@
 PYTHON ?= $(shell command -v python3.12 || command -v python3.11 || command -v python3)
-VENV := $(CURDIR)/.venv
+PYTHON_VERSION := $(shell $(PYTHON) -c "import sys; print(sys.version.split()[0])")
+VENV := $(CURDIR)/.venv/$(PYTHON_VERSION)
 .PHONY: dev dev-stop dev-logs setup backend frontend test build up down logs python-check
 
 BACKEND := "$(VENV)/bin/python" -m uvicorn app.main:app --reload --port 8000
@@ -14,7 +15,7 @@ dev: python-check
 	$(DEV_DB) up -d --wait postgres
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	PGHOST=127.0.0.1 PGPORT=5545 PGDATABASE=minesweeper PGUSER=minesweeper \
-	PGPASSWORD="$${MINESWEEPER_DB_PASSWORD:-minesweeper-local-only}" $(PYTHON) scripts/dev.py launch
+	PGPASSWORD="$${MINESWEEPER_DB_PASSWORD:-minesweeper-local-only}" MINESWEEPER_VENV="$(VENV)" $(PYTHON) scripts/dev.py launch
 
 dev-stop:
 	$(PYTHON) scripts/dev.py stop
@@ -33,10 +34,10 @@ down:
 logs:
 	docker compose logs -f
 
-setup: python-check .venv/.setup frontend/node_modules/.setup
+setup: python-check .venv/$(PYTHON_VERSION)/.setup frontend/node_modules/.setup
 
-.venv/.setup: backend/requirements.txt
-	$(PYTHON) -m venv --upgrade "$(VENV)"
+.venv/$(PYTHON_VERSION)/.setup: backend/requirements.txt
+	$(PYTHON) -m venv "$(VENV)"
 	"$(VENV)/bin/python" -m pip install -r backend/requirements.txt
 	touch "$@"
 
