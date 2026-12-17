@@ -1,13 +1,16 @@
-PYTHON ?= python3
+PYTHON ?= $(shell command -v python3.12 || command -v python3.11 || command -v python3)
 VENV := $(CURDIR)/.venv
-.PHONY: dev dev-stop dev-logs setup backend frontend test build up down logs
+.PHONY: dev dev-stop dev-logs setup backend frontend test build up down logs python-check
 
 BACKEND := "$(VENV)/bin/python" -m uvicorn app.main:app --reload --port 8000
 FRONTEND := node node_modules/vite/bin/vite.js
 
 DEV_DB := docker compose -p minesweeper-dev -f compose.yml -f compose.dev.yml
 
-dev:
+python-check:
+	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11+ diperlukan. Contoh: make dev PYTHON=python3.12")'
+
+dev: python-check
 	$(DEV_DB) up -d --wait postgres
 	@set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 	PGHOST=127.0.0.1 PGPORT=5545 PGDATABASE=minesweeper PGUSER=minesweeper \
@@ -30,10 +33,10 @@ down:
 logs:
 	docker compose logs -f
 
-setup: .venv/.setup frontend/node_modules/.setup
+setup: python-check .venv/.setup frontend/node_modules/.setup
 
 .venv/.setup: backend/requirements.txt
-	$(PYTHON) -m venv "$(VENV)"
+	$(PYTHON) -m venv --upgrade "$(VENV)"
 	"$(VENV)/bin/python" -m pip install -r backend/requirements.txt
 	touch "$@"
 

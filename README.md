@@ -11,7 +11,7 @@ permainan aktif ditinggal atau dilanjutkan.
 
 ## Menjalankan
 
-Butuh Docker, Python 3.9+ dan Node 22.12+ untuk DEV.
+Butuh Docker, Python 3.11+ dan Node 22.12+ untuk DEV. Jika `python3` masih versi lama, pilih interpreter seperti `make dev PYTHON=python3.12`.
 
 | Perintah | Fungsi |
 | --- | --- |
