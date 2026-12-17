@@ -87,7 +87,7 @@ def run() -> int:
                         return result
                     if len(processes) == 1:
                         processes.append(subprocess.Popen(
-                            [str(ROOT / ".venv/bin/python"), "-m", "uvicorn",
+                            [str(Path(os.environ.get("MINESWEEPER_VENV", ROOT / ".venv")) / "bin/python"), "-m", "uvicorn",
                              "app.main:app", "--reload", "--port", "8000"],
                             cwd=ROOT / "backend", start_new_session=True,
                         ))
