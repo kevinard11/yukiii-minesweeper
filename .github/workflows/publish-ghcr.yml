@@ -3,21 +3,35 @@ name: Publish Minesweeper to GHCR
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the Python game engine
+        run: make test
   publish:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    concurrency: minesweeper-ghcr-main
+    timeout-minutes: 25
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - name: Test the Python game engine
-        run: make test
+      # Jangan izinkan rerun commit lama memundurkan penanda rilis.
+      - name: Pastikan SHA masih berada di ujung main
+        run: test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
@@ -32,7 +46,11 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}/app:sha-${{ github.sha }}
+          tags: |
+            ghcr.io/${{ github.repository }}/app:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}/app:main
+          annotations: |
+            index:org.opencontainers.image.revision=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
